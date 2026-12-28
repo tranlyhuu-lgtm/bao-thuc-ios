@@ -1,0 +1,54 @@
+name: Build iOS IPA (Bao Thuc)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    name: Build unsigned iOS IPA on macOS
+    runs-on: macos-latest
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+      - name: Show Xcode version
+        run: |
+          xcodebuild -version
+          xcrun --version
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Build iOS Release unsigned ARM64
+        run: |
+          xcodebuild \
+            -project BaoThuc.xcodeproj \
+            -scheme BaoThuc \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+      - name: Verify built app
+        run: |
+          PLIST="build/DerivedData/Build/Products/Release-iphoneos/BaoThuc.app/Info.plist"
+          plutil -p "$PLIST"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$PLIST" | grep -q "com.tranlyhuu.baothuc"
+          echo "IPA metadata verified"
+      - name: Package IPA
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/BaoThuc.app build/ipa/Payload/
+          cd build/ipa
+          zip -r ../BaoThuc-unsigned.ipa Payload
+          ls -lh ../BaoThuc-unsigned.ipa
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BaoThuc-iOS-IPA
+          path: build/BaoThuc-unsigned.ipa
+          retention-days: 30
